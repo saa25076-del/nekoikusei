@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ねこ歩き育成シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@300;400;500&display=swap');
+        body { font-family: 'Kiwi Maru', serif; background-color: #fdf6e3; }
+        .cat-container { position: relative; width: 200px; height: 200px; margin: 0 auto; transition: transform 0.3s ease; }
+        .cat-container:active { transform: scale(1.1); }
+        .progress-bar { transition: width 0.5s ease-in-out; }
+        .floating-item { animation: floating 3s ease-in-out infinite; }
+        @keyframes floating { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        .log-container::-webkit-scrollbar { width: 4px; }
+        .log-container::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-md mx-auto bg-white rounded-3xl shadow-xl overflow-hidden border-4 border-orange-200">
+        <!-- Header / Stats -->
+        <div class="bg-orange-100 p-4 text-center border-b-2 border-orange-200">
+            <h1 id="cat-name-display" class="text-2xl font-bold text-orange-700">なまえを付けてね</h1>
+            <div class="flex justify-around mt-2 text-sm text-orange-600">
+                <span><i class="fas fa-paw"></i> Lv: <span id="lv">1</span></span>
+                <span><i class="fas fa-heart"></i> 性格: <span id="personality">おだやか</span></span>
+                <span><i class="fas fa-cloud"></i> 天気: <span id="weather">はれ</span></span>
+            </div>
+        </div>
+
+        <!-- Main Display -->
+        <div class="relative p-8 text-center bg-gradient-to-b from-blue-50 to-white overflow-hidden min-h-[300px] flex flex-col justify-center items-center">
+            <div id="cat-visual" class="text-[100px] floating-item cursor-pointer">🐱</div>
+            <div id="status-bubble" class="absolute top-10 right-10 bg-white p-2 rounded-2xl shadow-md text-xs border border-gray-100 hidden"></div>
+            
+            <div class="w-full mt-8 px-4">
+                <div class="flex justify-between text-xs text-gray-500 mb-1">
+                    <span>つぎの進化まで</span>
+                    <span id="exp-text">0 / 1000</span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="exp-bar" class="bg-orange-400 h-2.5 rounded-full progress-bar" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="p-6 space-y-4 bg-white">
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-orange-50 p-3 rounded-2xl text-center">
+                    <p class="text-xs text-orange-400 uppercase font-bold tracking-widest">累計歩数</p>
+                    <p class="text-xl font-bold text-orange-700"><span id="total-steps">0</span> 歩</p>
+                </div>
+                <div class="bg-blue-50 p-3 rounded-2xl text-center">
+                    <p class="text-xs text-blue-400 uppercase font-bold tracking-widest">エサのストック</p>
+                    <p class="text-xl font-bold text-blue-700"><span id="food-stock">0</span> 個</p>
+                </div>
+            </div>
+
+            <div class="flex space-x-2">
+                <input id="step-input" type="number" placeholder="歩数を入力" class="flex-1 border-2 border-gray-200 rounded-xl px-4 py-2 focus:border-orange-400 outline-none">
+                <button onclick="addSteps()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-6 py-2 rounded-xl transition shadow-lg active:shadow-inner">歩いた！</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="feed()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2">
+                    <i class="fas fa-cookie-bite"></i> エサをあげる
+                </button>
+                <button onclick="changeWeather()" class="bg-sky-400 hover:bg-sky-500 text-white font-bold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2">
+                    <i class="fas fa-sun"></i> 天気を変える
+                </button>
+            </div>
+        </div>
+
+        <!-- Log & Collection -->
+        <div class="p-4 bg-gray-50 border-t border-gray-100">
+            <p class="text-xs font-bold text-gray-400 mb-2 uppercase">思い出ログ</p>
+            <div id="log" class="log-container h-24 overflow-y-auto text-sm text-gray-600 space-y-1">
+                <p>🐱「なまえをつけてほしいニャ...」</p>
+            </div>
+        </div>
+        
+        <div class="p-4 bg-white border-t border-gray-100">
+            <p class="text-xs font-bold text-gray-400 mb-2 uppercase">お土産コレクション</p>
+            <div id="collection" class="flex gap-2 overflow-x-auto pb-2">
+                <span class="text-gray-300 text-2xl">?</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Name Modal -->
+    <div id="name-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center">
+            <h2 class="text-xl font-bold mb-4">ねこに名前をつけよう</h2>
+            <input id="new-name" type="text" placeholder="タマ" class="w-full border-2 border-gray-200 rounded-xl px-4 py-2 mb-4 text-center">
+            <button onclick="saveName()" class="w-full bg-orange-500 text-white font-bold py-3 rounded-xl">決定！</button>
+        </div>
+    </div>
+
+    <script>
+        // Game State
+        let state = {
+            name: "ねこ",
+            lv: 1,
+            exp: 0,
+            nextExp: 500,
+            totalSteps: 0,
+            foodStock: 0,
+            personality: "おだやか",
+            weather: "はれ",
+            collection: [],
+            lastGiftSteps: 0
+        };
+
+        const catIcons = ["🐱", "🐈", "🐈‍⬛", "🦁", "🐅"]; // 進化ステージ
+        const gifts = ["💎 きれいな石", "🪶 不思議な羽", "🐚 かいがら", "🍀 四つ葉のクローバー", "🪙 古いコイン"];
+        const weathers = ["はれ", "くもり", "あめ", "ゆき"];
+
+        function addLog(msg) {
+            const log = document.getElementById('log');
+            const p = document.createElement('p');
+            p.textContent = msg;
+            log.prepend(p);
+        }
+
+        function saveName() {
+            const nameInput = document.getElementById('new-name').value;
+            if(nameInput) {
+                state.name = nameInput;
+                document.getElementById('cat-name-display').textContent = state.name;
+                document.getElementById('name-modal').classList.add('hidden');
+                addLog(`🐱「今日から ${state.name} だニャ！よろしくニャ！」`);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('lv').textContent = state.lv;
+            document.getElementById('personality').textContent = state.personality;
+            document.getElementById('weather').textContent = state.weather;
+            document.getElementById('total-steps').textContent = state.totalSteps.toLocaleString();
+            document.getElementById('food-stock').textContent = state.foodStock;
+            document.getElementById('exp-text').textContent = `${state.exp} / ${state.nextExp}`;
+            document.getElementById('exp-bar').style.width = `${(state.exp / state.nextExp) * 100}%`;
+            
+            // Icon update based on Level
+            let iconIdx = Math.min(Math.floor(state.lv / 2), catIcons.length - 1);
+            document.getElementById('cat-visual').textContent = catIcons[iconIdx];
+        }
+
+        function addSteps() {
+            const input = document.getElementById('step-input');
+            const steps = parseInt(input.value);
+            if (isNaN(steps) || steps <= 0) return;
+
+            state.totalSteps += steps;
+            
+            // 100歩ごとにエサ
+            const newFood = Math.floor(steps / 100);
+            if (newFood > 0) {
+                state.foodStock += newFood;
+                addLog(`👟 ${steps}歩歩いて、エサを${newFood}個見つけた！`);
+            } else {
+                addLog(`👟 ${steps}歩歩いた。もっと歩くとエサが見つかるかも。`);
+            }
+
+            // お土産チャンス (5000歩ごと)
+            if (state.totalSteps - state.lastGiftSteps >= 5000) {
+                const gift = gifts[Math.floor(Math.random() * gifts.length)];
+                state.collection.push(gift);
+                state.lastGiftSteps = state.totalSteps;
+                addLog(`🎁 ${state.name}がお土産「${gift}」を拾ってきた！`);
+                renderCollection();
+            }
+
+            input.value = "";
+            updateUI();
+        }
+
+        function feed() {
+            if (state.foodStock <= 0) {
+                addLog(`❌ エサが足りないニャ...もっと歩いてニャ。`);
+                return;
+            }
+
+            state.foodStock--;
+            const gain = 200 + (state.weather === 'はれ' ? 50 : 0);
+            state.exp += gain;
+            
+            addLog(`🍖 ${state.name}にエサをあげた！（EXP +${gain}）`);
+
+            if (state.exp >= state.nextExp) {
+                levelUp();
+            }
+            updateUI();
+        }
+
+        function levelUp() {
+            state.lv++;
+            state.exp = 0;
+            state.nextExp = Math.floor(state.nextExp * 1.5);
+            addLog(`🎊 おめでとう！${state.name}は レベル ${state.lv} になった！`);
+            
+            // 性格の変化（ランダム要素）
+            const personalities = ["やんちゃ", "甘えん坊", "クール", "冒険好き"];
+            if (state.lv % 2 === 0) {
+                state.personality = personalities[Math.floor(Math.random() * personalities.length)];
+                addLog(`✨ ${state.name}は「${state.personality}」な性格になってきた。`);
+            }
+        }
+
+        function changeWeather() {
+            state.weather = weathers[Math.floor(Math.random() * weathers.length)];
+            addLog(`🌤 天気が「${state.weather}」に変わった。`);
+            updateUI();
+        }
+
+        function renderCollection() {
+            const container = document.getElementById('collection');
+            container.innerHTML = "";
+            state.collection.forEach(item => {
+                const span = document.createElement('span');
+                span.className = "bg-gray-100 p-2 rounded-lg text-xl shadow-sm border border-gray-200";
+                span.textContent = item.split(' ')[0];
+                span.title = item;
+                container.appendChild(span);
+            });
+        }
+
+        window.onload = () => {
+            updateUI();
+        }
+    </script>
+</body>
+</html>
